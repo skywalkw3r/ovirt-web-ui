@@ -1,7 +1,6 @@
 import React, { useContext, useState } from 'react'
 import PropTypes from 'prop-types'
 import { connect } from 'react-redux'
-import { Label } from '@patternfly/react-core'
 import { EyeIcon, EyeSlashIcon, InfoCircleIcon } from '@patternfly/react-icons'
 
 import { MsgContext, enumMsg, withMsg } from '_/intl'
@@ -60,7 +59,7 @@ Item.propTypes = {
   children: PropTypes.oneOfType([PropTypes.node, PropTypes.string]),
 }
 
-const ReviewBasic = ({ id, dataCenters, clusters, isos, templates, operatingSystems, basic }) => {
+const ReviewBasic = ({ id, dataCenters, clusters, isos, templates, operatingSystems, basic, templateProvisioning }) => {
   const { msg } = useContext(MsgContext)
   const vmOS = operatingSystems.get(basic.operatingSystemId)
 
@@ -81,10 +80,7 @@ const ReviewBasic = ({ id, dataCenters, clusters, isos, templates, operatingSyst
         <>
           <Item id={`${id}-provision-source`} label={msg.provisionSource()}>{msg.createVmWizardSourceTemplate()}</Item>
           <Item id={`${id}-template`} label={msg.template()}>
-            { templateNameRenderer(templates.get(basic.templateId)) }
-            { basic.templateClone &&
-              <Label id={`${id}-template-clone`} color="blue">clone</Label>
-            }
+            { templateNameRenderer(templates.get(basic.templateId), { provisioning: templateProvisioning, msg }) }
           </Item>
         </>
       )}
@@ -131,6 +127,7 @@ ReviewBasic.propTypes = {
   templates: PropTypes.object,
   operatingSystems: PropTypes.object,
   basic: PropTypes.shape(BASIC_DATA_SHAPE).isRequired,
+  templateProvisioning: PropTypes.oneOf(['thin', 'clone']),
 }
 
 const ReviewNetworking = ({ id, vnicProfiles, network }) => {
@@ -295,6 +292,7 @@ const SummaryReview = ({
   basic,
   vnicProfiles,
   storageDomains,
+  storageAllocation,
   msg,
 }) => {
   const { locale } = useContext(MsgContext)
@@ -324,6 +322,7 @@ const SummaryReview = ({
               operatingSystems={operatingSystems}
               isos={isoFiles}
               basic={basic}
+              templateProvisioning={storageAllocation}
             />
             <ReviewNetworking
               id={`${id}-network`}
@@ -354,6 +353,7 @@ SummaryReview.propTypes = {
   basic: PropTypes.shape(BASIC_DATA_SHAPE).isRequired,
   network: PropTypes.arrayOf(PropTypes.shape(NIC_SHAPE)).isRequired,
   storage: PropTypes.arrayOf(PropTypes.shape(STORAGE_SHAPE)).isRequired,
+  storageAllocation: PropTypes.oneOf(['thin', 'clone']),
 
   clusters: PropTypes.object,
   dataCenters: PropTypes.object,

@@ -84,13 +84,14 @@ export function suspendVm ({ vmId }) {
   }
 }
 
-export function composeAndCreateVm ({ basic, nics, disks }, { correlationId, ...additionalMeta }) {
+export function composeAndCreateVm ({ basic, nics, disks, storageAllocation }, { correlationId, ...additionalMeta }) {
   return {
     type: C.COMPOSE_CREATE_VM,
     payload: {
       basic,
       nics,
       disks,
+      storageAllocation,
     },
     meta: {
       correlationId,

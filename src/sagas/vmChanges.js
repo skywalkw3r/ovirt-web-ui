@@ -28,7 +28,7 @@ function* createMemoryPolicyFromCluster (clusterId, memorySize) {
  *
  * @see http://ovirt.github.io/ovirt-engine-api-model/master/#types/vm
  */
-function* composeAndCreateVm ({ payload: { basic, nics, disks }, meta: { correlationId } }) {
+function* composeAndCreateVm ({ payload: { basic, nics, disks, storageAllocation }, meta: { correlationId } }) {
   const osType = yield select(state => state.operatingSystems.getIn([basic.operatingSystemId, 'name']))
   const memory = basic.memory * (1024 ** 2) // input in MiB, stored in bytes
   const memoryPolicy = yield createMemoryPolicyFromCluster(basic.clusterId, memory)
@@ -75,7 +75,7 @@ function* composeAndCreateVm ({ payload: { basic, nics, disks }, meta: { correla
 
   // Provision = TEMPLATE
   if (basic.provisionSource === 'template') {
-    const [vmUpdates, vmRequiresClone_] = yield composeProvisionSourceTemplate({ vm, basic, disks })
+    const [vmUpdates, vmRequiresClone_] = yield composeProvisionSourceTemplate({ vm, basic, disks, storageAllocation })
 
     vmRequiresClone = vmRequiresClone_
     merge(vm, vmUpdates)
@@ -146,7 +146,7 @@ function* composeProvisionSourceIso ({ vm, basic }) {
   return [vmUpdates, cdrom]
 }
 
-function* composeProvisionSourceTemplate ({ vm, basic, disks }) {
+function* composeProvisionSourceTemplate ({ vm, basic, disks, storageAllocation }) {
   const {
     template,
     targetCluster,
@@ -189,7 +189,11 @@ function* composeProvisionSourceTemplate ({ vm, basic, disks }) {
    *
    * (1) - The 'storage allocation' maps to the behavior of the resource allocation tab
    *       on webadmin's create new vm from a template modal and has the values of 'thin'
-   *       or 'clone'.  This value is not editable or visible to the user in this app.
+   *       or 'clone'.  This value is not editable by the user in this app.  The create
+   *       VM wizard works it out (see `isTemplateVmIndependent()`) and passes it in as
+   *       __storageAllocation__, so it is the same value the wizard's review step shows
+   *       after the template name, as '(Thin/Dependent)' or '(Clone/Independent)'.  It is
+   *       undefined for the Blank template, which has no disks to thin provision or clone.
    *         Thin:  The VM's disk will be create as qcow/sparse and will operate as an
    *                overlay on top of the existing template disk's image.  This is only
    *                available if all of the VM's disks can be created in the same
@@ -215,11 +219,6 @@ function* composeProvisionSourceTemplate ({ vm, basic, disks }) {
     }))
 
   const vmIsDesktop = basic.optimizedFor === 'desktop'
-  const storageAllocation =
-    vmIsDesktop &&
-    disksFromTemplate.every(({ disk, templateDisk }) => disk.storageDomainId === templateDisk.get('storageDomainId'))
-      ? 'thin'
-      : 'clone'
 
   const diskChanges = disksFromTemplate.map(({ disk, templateDisk }) => {
     const changes = {}

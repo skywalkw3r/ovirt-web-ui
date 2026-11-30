@@ -8,7 +8,7 @@ import { List } from 'immutable'
 
 import * as Actions from '_/actions'
 import { EMPTY_VNIC_PROFILE_ID } from '_/constants'
-import { generateUnique, buildMessageFromRecord } from '_/helpers'
+import { generateUnique, buildMessageFromRecord, isTemplateVmIndependent } from '_/helpers'
 import { withMsg } from '_/intl'
 import { handleClusterIdChange } from './helpers'
 import { createStorageDomainList, createClusterList } from '_/components/utils'
@@ -194,7 +194,31 @@ class CreateVmWizard extends React.Component {
     this.createSteps = this.createSteps.bind(this)
   }
 
+  /**
+   * The storage allocation of the VM being created from a template: 'thin' or 'clone'
+   * (undefined when not created from a template, or created from Blank).  It is worked out
+   * here only: the review step shows it and the create VM saga sends it, so what is shown
+   * is what is sent.
+   */
+  getStorageAllocation () {
+    const { templates, blankTemplateId } = this.props
+    const { basic, storage: { disks } } = this.state.steps
+
+    if (basic.provisionSource !== 'template' || basic.templateId === blankTemplateId) {
+      return undefined
+    }
+
+    const template = templates.get(basic.templateId)
+    if (!template) {
+      return undefined
+    }
+
+    return isTemplateVmIndependent({ optimizedFor: basic.optimizedFor, disks, template }) ? 'clone' : 'thin'
+  }
+
   createSteps (msg, vmCreateStarted) {
+    const storageAllocation = this.getStorageAllocation()
+
     return [
       {
         id: 'basic',
@@ -277,9 +301,10 @@ class CreateVmWizard extends React.Component {
             basic={this.state.steps.basic}
             network={this.state.steps.network.nics}
             storage={this.state.steps.storage.disks}
+            storageAllocation={storageAllocation}
           />
         ),
-        onExit: () => this.handleCreateVm(),
+        onExit: () => this.handleCreateVm(storageAllocation),
         enableNext: true,
         canJumpTo: this.state.stepNavigation.basic.valid && this.state.stepNavigation.network.valid && this.state.stepNavigation.storage.valid,
         nextButtonText: msg.createVmWizardButtonCreate(),
@@ -501,12 +526,12 @@ class CreateVmWizard extends React.Component {
     }))
   }
 
-  handleCreateVm () {
+  handleCreateVm (storageAllocation) {
     const correlationId = generateUnique('CreateVmWizard_')
     const { basic, network: { nics }, storage: { disks } } = this.state.steps
 
     this.setState(produce(draft => { draft.correlationId = correlationId }))
-    this.props.onCreate(basic, nics, disks, correlationId)
+    this.props.onCreate({ basic, nics, disks, storageAllocation }, correlationId)
   }
 
   render () {
@@ -560,7 +585,6 @@ CreateVmWizard.propTypes = {
   clusters: PropTypes.object.isRequired,
   storageDomains: PropTypes.object.isRequired,
   templates: PropTypes.object.isRequired,
-  // eslint-disable-next-line react/no-unused-prop-types
   blankTemplateId: PropTypes.string.isRequired,
   userMessages: PropTypes.object.isRequired,
   actionResults: PropTypes.object.isRequired,
@@ -591,8 +615,8 @@ const ConnectedCreateVmWizard = connect(
     defaultWindowsTimezone: state.config.get('defaultWindowsTimezone'),
   }),
   (dispatch) => ({
-    onCreate: (basic, nics, disks, correlationId) => dispatch(
-      Actions.composeAndCreateVm({ basic, nics, disks }, { correlationId })
+    onCreate: ({ basic, nics, disks, storageAllocation }, correlationId) => dispatch(
+      Actions.composeAndCreateVm({ basic, nics, disks, storageAllocation }, { correlationId })
     ),
   })
 )(withMsg(CreateVmWizard))
